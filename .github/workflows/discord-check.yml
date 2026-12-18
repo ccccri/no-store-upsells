@@ -21,16 +21,22 @@ jobs:
       - uses: actions/checkout@v4
       - name: Check the plugin against Discord's current code
         id: check
-        continue-on-error: true
-        run: node tools/check-discord.mjs index.ts
+        run: |
+          code=0
+          node tools/check-discord.mjs index.ts || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Open or close the issue
         env:
           GH_TOKEN: ${{ github.token }}
-          OUTCOME: ${{ steps.check.outcome }}
+          CODE: ${{ steps.check.outputs.code }}
         run: |
           gh label create discord-update --color d93f0b --description "Discord changed and a patch no longer applies" --force
           open=$(gh issue list --label discord-update --state open --json number --jq '.[0].number // empty')
-          if [ "$OUTCOME" = "success" ]; then
+          if [ "$CODE" = "3" ]; then
+            echo "::warning::Could not download Discord's web app; nothing to report"
+            exit 0
+          fi
+          if [ "$CODE" = "0" ]; then
             [ -n "$open" ] && gh issue close "$open" --comment "Works again with Discord's current build."
             exit 0
           fi
